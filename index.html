@@ -1,0 +1,1212 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Domain Hunter — AI-powered naming loop</title>
+<style>
+  :root {
+    --bg: #0a0a0b;
+    --bg-elev: #131316;
+    --bg-elev-2: #1a1a1f;
+    --border: #26262d;
+    --border-light: #34343e;
+    --text: #ededf0;
+    --text-dim: #8a8a96;
+    --text-faint: #5a5a64;
+    --accent: #c4b896;
+    --accent-glow: rgba(196, 184, 150, 0.15);
+    --green: #4ade80;
+    --red: #f87171;
+    --yellow: #fbbf24;
+    --blue: #60a5fa;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 24px;
+    gap: 16px;
+  }
+  header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  h1 {
+    font-family: Georgia, "Fraunces", serif;
+    font-weight: 400;
+    font-size: 22px;
+    letter-spacing: -0.02em;
+  }
+  h1 em { color: var(--accent); font-style: italic; }
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .status-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--text-faint);
+  }
+  .status-dot.live { background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 1fr 360px;
+    gap: 16px;
+    align-items: start;
+  }
+  @media (max-width: 1000px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+
+  .panel {
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+  }
+  .panel h2 {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .panel h2 .count {
+    background: var(--bg-elev-2);
+    color: var(--text-dim);
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 10px;
+    border: 1px solid var(--border);
+  }
+
+  /* Settings */
+  details.settings { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px; }
+  details.settings > summary {
+    padding: 14px 20px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  details.settings > summary::after { content: "▾"; transition: transform 0.15s; }
+  details.settings[open] > summary::after { transform: rotate(180deg); }
+  details.settings .body { padding: 0 20px 20px; display: flex; flex-direction: column; gap: 14px; }
+  label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-dim); }
+  label .hint { color: var(--text-faint); font-size: 11px; font-weight: 400; }
+  input[type="text"], input[type="password"], textarea, select {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 12px;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 13px;
+    transition: border-color 0.1s;
+  }
+  input:focus, textarea:focus, select:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-glow);
+  }
+  textarea { resize: vertical; min-height: 70px; font-family: inherit; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+  /* Main candidate display */
+  .candidate {
+    text-align: center;
+    padding: 40px 20px;
+    background: linear-gradient(180deg, var(--bg-elev) 0%, var(--bg-elev-2) 100%);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    min-height: 280px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 16px;
+    position: relative;
+  }
+  .candidate-name {
+    font-family: Georgia, "Fraunces", serif;
+    font-size: 56px;
+    font-weight: 400;
+    letter-spacing: -0.03em;
+    color: var(--text);
+    line-height: 1;
+  }
+  .candidate-reasoning {
+    color: var(--text-dim);
+    font-size: 13px;
+    font-style: italic;
+    max-width: 500px;
+    line-height: 1.6;
+  }
+  .candidate-vibe {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    color: var(--accent);
+  }
+  .candidate.empty .candidate-name {
+    color: var(--text-faint);
+    font-size: 28px;
+    font-style: italic;
+  }
+  .candidate.loading .candidate-name {
+    color: var(--text-dim);
+    animation: shimmer 1.5s ease-in-out infinite;
+  }
+  @keyframes shimmer { 0%,100% { opacity: 0.4; } 50% { opacity: 1; } }
+
+  /* TLD chips */
+  .tlds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+  }
+  .tld {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 12px;
+    font-family: ui-monospace, monospace;
+    color: var(--text-dim);
+  }
+  .tld.checking { color: var(--text-dim); }
+  .tld.available { color: var(--green); border-color: rgba(74, 222, 128, 0.4); background: rgba(74, 222, 128, 0.05); }
+  .tld.taken { color: var(--red); border-color: rgba(248, 113, 113, 0.3); background: rgba(248, 113, 113, 0.05); text-decoration: line-through; opacity: 0.6; }
+  .tld.error { color: var(--yellow); border-color: rgba(251, 191, 36, 0.4); }
+  .tld-icon { font-size: 10px; }
+
+  /* Actions */
+  .actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  button {
+    background: var(--bg-elev-2);
+    border: 1px solid var(--border-light);
+    color: var(--text);
+    padding: 10px 18px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    transition: all 0.1s;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  button:hover:not(:disabled) { background: var(--border); border-color: var(--text-faint); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  button.primary {
+    background: var(--accent);
+    color: #1a1a1f;
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  button.primary:hover:not(:disabled) { background: #d4c9a6; }
+  button.danger { color: var(--red); border-color: rgba(248, 113, 113, 0.3); }
+  button.danger:hover:not(:disabled) { background: rgba(248, 113, 113, 0.1); }
+  button.success { color: var(--green); border-color: rgba(74, 222, 128, 0.3); }
+  button.success:hover:not(:disabled) { background: rgba(74, 222, 128, 0.1); }
+
+  /* Loop controls */
+  .loop-controls {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .loop-controls .left { display: flex; gap: 10px; align-items: center; }
+  .loop-controls .stats {
+    font-size: 12px;
+    color: var(--text-faint);
+    display: flex;
+    gap: 16px;
+  }
+  .loop-controls .stats b { color: var(--text-dim); }
+
+  /* Reject panel */
+  .reject-form {
+    margin-top: 12px;
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+    text-align: left;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    padding: 14px;
+    border-radius: 8px;
+  }
+  .reject-form.active { display: flex; }
+  .reject-form textarea { min-height: 60px; }
+
+  /* Sidebar */
+  .sidebar { display: flex; flex-direction: column; gap: 16px; }
+  .list { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; }
+  .list-item {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 12px;
+    font-size: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .list-item .name {
+    font-family: ui-monospace, monospace;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .list-item .meta {
+    color: var(--text-faint);
+    font-size: 11px;
+  }
+  .list-item.saved .name { color: var(--green); }
+  .list-empty {
+    text-align: center;
+    color: var(--text-faint);
+    font-size: 12px;
+    font-style: italic;
+    padding: 16px 8px;
+  }
+  .list::-webkit-scrollbar { width: 6px; }
+  .list::-webkit-scrollbar-track { background: transparent; }
+  .list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  /* Logs */
+  .log {
+    font-family: ui-monospace, monospace;
+    font-size: 11px;
+    color: var(--text-faint);
+    max-height: 120px;
+    overflow-y: auto;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    line-height: 1.6;
+  }
+  .log .ts { color: var(--text-faint); }
+  .log .ok { color: var(--green); }
+  .log .err { color: var(--red); }
+  .log .info { color: var(--blue); }
+
+  /* Feedback panel */
+  .feedback-add { display: flex; gap: 6px; margin-top: 8px; }
+  .feedback-add input { flex: 1; }
+
+  .error-banner {
+    background: rgba(248, 113, 113, 0.1);
+    border: 1px solid rgba(248, 113, 113, 0.3);
+    color: var(--red);
+    padding: 10px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    display: none;
+  }
+  .error-banner.active { display: block; }
+
+  .small { font-size: 11px; color: var(--text-faint); }
+
+  .help-link {
+    color: var(--accent);
+    text-decoration: none;
+    font-size: 11px;
+  }
+  .help-link:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Domain <em>Hunter</em> — AI naming loop</h1>
+  <div id="status" class="status-pill">
+    <span class="status-dot"></span>
+    <span id="status-text">Idle</span>
+  </div>
+</header>
+
+<div id="error-banner" class="error-banner"></div>
+
+<details class="settings" id="settings">
+  <summary>⚙ Settings &amp; Criteria</summary>
+  <div class="body">
+    <label>
+      Anthropic API key
+      <span class="hint">Wordt alleen in deze browser opgeslagen (localStorage). Krijg er een via <a class="help-link" href="https://console.anthropic.com/" target="_blank" rel="noopener">console.anthropic.com</a>.</span>
+      <input type="password" id="api-key" placeholder="sk-ant-..." autocomplete="off" />
+    </label>
+
+    <div class="row">
+      <label>
+        Model
+        <select id="model">
+          <option value="claude-opus-4-7">Claude Opus 4.7 (smartste, duurst)</option>
+          <option value="claude-sonnet-4-6" selected>Claude Sonnet 4.6 (balans, aanbevolen voor loops)</option>
+          <option value="claude-haiku-4-5">Claude Haiku 4.5 (snel, goedkoop)</option>
+        </select>
+      </label>
+      <label>
+        TLDs om te checken (komma-gescheiden)
+        <input type="text" id="tlds" value="com,ai,io" />
+      </label>
+    </div>
+
+    <label>
+      Platform-omschrijving (wat doet het?)
+      <textarea id="description">CatalogOS — autonoom Shopify catalog management platform. AI neemt productbeslissingen (keep, optimize, discount, draft), doet productonderzoek, customer service signalen, self-calibrating thresholds. Multi-tenant SaaS. Het neemt alles uit handen van de winkelier — een AI-pilot voor je e-commerce winkel.</textarea>
+    </label>
+
+    <label>
+      Harde eisen (regels waar de naam aan moet voldoen)
+      <textarea id="criteria">- 4-9 letters in de basis-naam
+- Makkelijk uit te spreken in het Nederlands EN het Engels
+- Pakkend, makkelijk te onthouden
+- Heeft enige link met wat het platform doet (commerce, automatisering, AI, of metaforisch)
+- Klinkt premium/modern, niet kinderachtig
+- Klinkt natuurlijk in zinnen als "ik gebruik ___" of "heb je gehoord van ___?"
+- Geen rare letter-combinaties (bv. dubbele klinkers die in NL verkeerd uitgesproken worden)
+- Beschikbaar als .com of .ai (.io mag ook)</textarea>
+    </label>
+
+    <label class="small">
+      Loop-snelheid (ms tussen iteraties, 0 = direct na elke check)
+      <input type="text" id="loop-delay" value="800" />
+    </label>
+  </div>
+</details>
+
+<div class="layout">
+  <!-- LEFT: main candidate area -->
+  <div style="display: flex; flex-direction: column; gap: 16px;">
+
+    <div class="panel">
+      <h2>Huidige kandidaat</h2>
+      <div id="candidate" class="candidate empty">
+        <div class="candidate-name" id="candidate-name">Klaar om te starten</div>
+        <div class="candidate-reasoning" id="candidate-reasoning">Vul je API-key in (Settings) en druk op Start. De AI gaat dan oneindig nieuwe namen genereren tot je tevreden bent.</div>
+        <div class="tlds" id="candidate-tlds"></div>
+
+        <div class="actions" id="actions" style="display: none;">
+          <button class="success" id="btn-save" title="Bewaar als favoriet, blijf zoeken">★ Save</button>
+          <button class="primary" id="btn-approve" title="Dit is hem! Stop met zoeken">✓ Approve &amp; Stop</button>
+          <button class="danger" id="btn-reject" title="Wijs af met reden">✗ Reject</button>
+          <button id="btn-skip" title="Skip zonder reden — AI leert hier minder van">↷ Skip</button>
+        </div>
+
+        <div class="reject-form" id="reject-form">
+          <label style="color: var(--text);">
+            Waarom is deze niet goed? <span class="hint">De AI leert hiervan en gebruikt het in volgende iteraties.</span>
+            <textarea id="reject-reason" placeholder="bv. 'klinkt te veel als chaos', 'eindigt op -io', 'geen link met platform'..."></textarea>
+          </label>
+          <div style="display: flex; gap: 8px; justify-content: flex-end;">
+            <button id="btn-cancel-reject">Annuleer</button>
+            <button class="danger" id="btn-confirm-reject">Reject &amp; volgende</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Loop control</h2>
+      <div class="loop-controls">
+        <div class="left">
+          <button class="primary" id="btn-start">▶ Start hunt</button>
+          <button id="btn-stop" disabled>■ Pauze</button>
+          <button id="btn-next" disabled title="Vraag handmatig een nieuwe suggestie">→ Volgende</button>
+        </div>
+        <div class="stats">
+          <span>Gegenereerd: <b id="stat-generated">0</b></span>
+          <span>Beschikbaar: <b id="stat-available">0</b></span>
+          <span>Afgewezen: <b id="stat-rejected">0</b></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Live log</h2>
+      <div class="log" id="log"></div>
+    </div>
+  </div>
+
+  <!-- RIGHT: sidebar with memory -->
+  <div class="sidebar">
+    <div class="panel">
+      <h2>★ Favorieten <span class="count" id="count-saved">0</span></h2>
+      <div class="list" id="list-saved">
+        <div class="list-empty">Save namen die je goed vindt — komen hier terecht.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>💬 Jouw feedback <span class="count" id="count-feedback">0</span></h2>
+      <div class="list" id="list-feedback">
+        <div class="list-empty">Voeg algemene feedback toe — AI leert hier oneindig van.</div>
+      </div>
+      <div class="feedback-add">
+        <input type="text" id="feedback-input" placeholder="bv. 'meer Latijnse roots', 'geen -ai suffix'..." />
+        <button id="btn-add-feedback">+</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>✗ Afgewezen <span class="count" id="count-rejected">0</span></h2>
+      <div class="list" id="list-rejected">
+        <div class="list-empty">Afgewezen namen + redenen — AI gebruikt dit als anti-pattern.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Reset</h2>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+        <button id="btn-clear-rejected" class="small">Clear rejected</button>
+        <button id="btn-clear-all" class="danger small">Clear alles</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+//============================================================================
+// State
+//============================================================================
+const state = {
+  apiKey: '',
+  model: 'claude-sonnet-4-6',
+  description: '',
+  criteria: '',
+  tlds: ['com', 'ai', 'io'],
+  loopDelay: 800,
+
+  running: false,
+  currentCandidate: null,  // {name, tlds: [...], reasoning, vibe, availability: {...}}
+
+  rejected: [],  // [{name, reason, ts}]
+  saved: [],     // [{name, tlds, reasoning, ts}]
+  feedback: [],  // [{text, ts}]
+
+  stats: { generated: 0, available: 0, rejected: 0 },
+};
+
+//============================================================================
+// Persistence
+//============================================================================
+const STORAGE_KEY = 'domain-hunter-state-v1';
+
+function saveState() {
+  const persist = {
+    apiKey: state.apiKey,
+    model: state.model,
+    description: state.description,
+    criteria: state.criteria,
+    tlds: state.tlds.join(','),
+    loopDelay: state.loopDelay,
+    rejected: state.rejected,
+    saved: state.saved,
+    feedback: state.feedback,
+    stats: state.stats,
+  };
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(persist)); } catch (e) {}
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    state.apiKey = d.apiKey || '';
+    state.model = d.model || 'claude-sonnet-4-6';
+    if (d.description) state.description = d.description;
+    if (d.criteria) state.criteria = d.criteria;
+    if (d.tlds) state.tlds = d.tlds.split(',').map(s => s.trim()).filter(Boolean);
+    state.loopDelay = parseInt(d.loopDelay || '800', 10);
+    state.rejected = d.rejected || [];
+    state.saved = d.saved || [];
+    state.feedback = d.feedback || [];
+    state.stats = d.stats || { generated: 0, available: 0, rejected: 0 };
+  } catch (e) { console.error('load failed', e); }
+}
+
+//============================================================================
+// UI helpers
+//============================================================================
+const $ = sel => document.querySelector(sel);
+
+function log(msg, kind = '') {
+  const el = $('#log');
+  const ts = new Date().toLocaleTimeString('nl-NL');
+  const line = document.createElement('div');
+  line.innerHTML = `<span class="ts">${ts}</span> <span class="${kind}">${msg}</span>`;
+  el.appendChild(line);
+  el.scrollTop = el.scrollHeight;
+  // cap log entries
+  while (el.children.length > 200) el.removeChild(el.firstChild);
+}
+
+function setStatus(text, live = false) {
+  $('#status-text').textContent = text;
+  const dot = $('#status .status-dot');
+  if (live) dot.classList.add('live');
+  else dot.classList.remove('live');
+}
+
+function showError(msg) {
+  const b = $('#error-banner');
+  b.textContent = msg;
+  b.classList.add('active');
+  setTimeout(() => b.classList.remove('active'), 8000);
+}
+
+function updateStats() {
+  $('#stat-generated').textContent = state.stats.generated;
+  $('#stat-available').textContent = state.stats.available;
+  $('#stat-rejected').textContent = state.stats.rejected;
+  $('#count-saved').textContent = state.saved.length;
+  $('#count-rejected').textContent = state.rejected.length;
+  $('#count-feedback').textContent = state.feedback.length;
+}
+
+function renderLists() {
+  // Saved
+  const savedEl = $('#list-saved');
+  savedEl.innerHTML = '';
+  if (state.saved.length === 0) {
+    savedEl.innerHTML = '<div class="list-empty">Save namen die je goed vindt — komen hier terecht.</div>';
+  } else {
+    [...state.saved].reverse().forEach((s, idx) => {
+      const item = document.createElement('div');
+      item.className = 'list-item saved';
+      const tldList = (s.tlds || []).map(t => `.${t}`).join(' / ');
+      item.innerHTML = `
+        <div class="name">${s.name} <span style="color: var(--text-faint); font-weight: 400;">${tldList}</span></div>
+        <div class="meta">${s.reasoning || ''}</div>
+      `;
+      // click to remove
+      item.style.cursor = 'pointer';
+      item.title = 'Klik om te verwijderen';
+      item.onclick = () => {
+        if (confirm(`Verwijder "${s.name}" uit favorieten?`)) {
+          state.saved.splice(state.saved.length - 1 - idx, 1);
+          renderLists(); saveState();
+        }
+      };
+      savedEl.appendChild(item);
+    });
+  }
+
+  // Rejected
+  const rejEl = $('#list-rejected');
+  rejEl.innerHTML = '';
+  if (state.rejected.length === 0) {
+    rejEl.innerHTML = '<div class="list-empty">Afgewezen namen + redenen — AI gebruikt dit als anti-pattern.</div>';
+  } else {
+    [...state.rejected].reverse().slice(0, 50).forEach(r => {
+      const item = document.createElement('div');
+      item.className = 'list-item';
+      item.innerHTML = `
+        <div class="name">${r.name}</div>
+        <div class="meta">${r.reason || '<i>geen reden opgegeven</i>'}</div>
+      `;
+      rejEl.appendChild(item);
+    });
+  }
+
+  // Feedback
+  const fbEl = $('#list-feedback');
+  fbEl.innerHTML = '';
+  if (state.feedback.length === 0) {
+    fbEl.innerHTML = '<div class="list-empty">Voeg algemene feedback toe — AI leert hier oneindig van.</div>';
+  } else {
+    state.feedback.forEach((f, idx) => {
+      const item = document.createElement('div');
+      item.className = 'list-item';
+      item.style.cursor = 'pointer';
+      item.title = 'Klik om te verwijderen';
+      item.innerHTML = `<div class="name" style="font-weight: 400;">${f.text}</div>`;
+      item.onclick = () => {
+        state.feedback.splice(idx, 1);
+        renderLists(); saveState();
+      };
+      fbEl.appendChild(item);
+    });
+  }
+
+  updateStats();
+}
+
+function renderCandidate(cand, status = 'normal') {
+  const el = $('#candidate');
+  el.classList.remove('empty', 'loading');
+
+  if (!cand) {
+    el.classList.add('empty');
+    $('#candidate-name').textContent = 'Klaar om te starten';
+    $('#candidate-reasoning').textContent = 'Druk op Start om de loop te beginnen.';
+    $('#candidate-tlds').innerHTML = '';
+    $('#actions').style.display = 'none';
+    return;
+  }
+
+  if (status === 'loading') {
+    el.classList.add('loading');
+    $('#candidate-name').textContent = '...';
+    $('#candidate-reasoning').textContent = 'AI denkt na...';
+    $('#candidate-tlds').innerHTML = '';
+    $('#actions').style.display = 'none';
+    return;
+  }
+
+  $('#candidate-name').textContent = cand.name;
+  $('#candidate-reasoning').textContent = cand.reasoning || '';
+
+  const tldsEl = $('#candidate-tlds');
+  tldsEl.innerHTML = '';
+  (cand.tlds || []).forEach(tld => {
+    const a = cand.availability ? cand.availability[tld] : 'checking';
+    const chip = document.createElement('span');
+    chip.className = `tld ${a}`;
+    let icon = '⋯', label = 'checken...';
+    if (a === 'available') { icon = '✓'; label = 'BESCHIKBAAR'; }
+    else if (a === 'taken') { icon = '✗'; label = 'bezet'; }
+    else if (a === 'error') { icon = '?'; label = 'check faalde'; }
+    chip.innerHTML = `<span class="tld-icon">${icon}</span> ${cand.name}.${tld} <span style="color: var(--text-faint); font-size: 10px; margin-left: 4px;">${label}</span>`;
+    tldsEl.appendChild(chip);
+  });
+
+  $('#actions').style.display = 'flex';
+}
+
+//============================================================================
+// Domain availability check (DNS over HTTPS via Cloudflare)
+//============================================================================
+async function checkDomainAvailability(domain) {
+  // Strategy: query for NS records via Cloudflare DoH.
+  // - Status 3 (NXDOMAIN) → almost certainly available
+  // - No Answer AND no SOA in Authority → likely available
+  // - Has Answer with NS records → taken
+  // This is heuristic but works well for >95% of domains.
+  try {
+    const resp = await fetch(
+      `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(domain)}&type=NS`,
+      { headers: { 'Accept': 'application/dns-json' } }
+    );
+    if (!resp.ok) return 'error';
+    const data = await resp.json();
+
+    if (data.Status === 3) return 'available'; // NXDOMAIN
+    if (data.Answer && data.Answer.length > 0) {
+      // Has NS records → registered
+      return 'taken';
+    }
+    // No answer but not NXDOMAIN — could be either. Check for SOA in authority section.
+    if (data.Authority && data.Authority.some(r => r.type === 6)) {
+      // SOA present means TLD authoritative server responded; if no NS for the
+      // queried name, the domain is most likely unregistered at the TLD level.
+      // But this can also mean the domain is registered but has no NS configured.
+      // Slight risk of false positive; user can verify on registrar.
+      return 'available';
+    }
+    return 'available';
+  } catch (e) {
+    return 'error';
+  }
+}
+
+async function checkAllTlds(name) {
+  const result = {};
+  const checks = state.tlds.map(async tld => {
+    result[tld] = 'checking';
+    const status = await checkDomainAvailability(`${name}.${tld}`);
+    result[tld] = status;
+  });
+  await Promise.all(checks);
+  return result;
+}
+
+//============================================================================
+// AI: generate next candidate via Claude API
+//============================================================================
+function buildPrompt() {
+  const desc = state.description.trim();
+  const crit = state.criteria.trim();
+
+  const rejectedList = state.rejected.slice(-50).map(r =>
+    `- ${r.name}${r.reason ? ` (reden: ${r.reason})` : ' (geen reden)'}`
+  ).join('\n') || '(nog niets afgewezen)';
+
+  const savedList = state.saved.slice(-20).map(s =>
+    `- ${s.name}${s.reasoning ? ` — ${s.reasoning}` : ''}`
+  ).join('\n') || '(nog niets gesaved)';
+
+  const feedbackList = state.feedback.map((f, i) =>
+    `${i + 1}. ${f.text}`
+  ).join('\n') || '(nog geen extra feedback)';
+
+  const systemPrompt = `Je bent een expert in het bedenken van pakkende, korte domein-namen voor SaaS startups. Je analyseert wat een platform doet, leert van wat de gebruiker afwijst en bewaart, en stelt steeds creatievere namen voor.
+
+Belangrijke regels:
+- Stel ALTIJD precies ÉÉN naam tegelijk voor.
+- Herhaal NOOIT een eerder afgewezen naam.
+- Gebruik feedback van de gebruiker als harde leidraad — als ze zeggen "geen -io suffix" dan stel je nooit meer iets met -io voor.
+- Verzin ECHT iets nieuws elke keer. Niet alleen kleine variaties.
+- Output STRIKT JSON, niets anders. Geen markdown code blocks, geen uitleg vooraf of achteraf.
+
+Output format (exact):
+{"name":"basenaam-zonder-tld","reasoning":"1-2 zinnen waarom dit past","vibe":"1-3 woorden over het gevoel"}`;
+
+  const userPrompt = `Platform-omschrijving:
+${desc}
+
+Harde criteria (de naam MOET hieraan voldoen):
+${crit}
+
+Algemene feedback van de gebruiker (zwaarste regels, leer hier ECHT van):
+${feedbackList}
+
+Eerder afgewezen namen (NOOIT opnieuw voorstellen of dichtbij komen):
+${rejectedList}
+
+Namen die de gebruiker leuk vond (vergelijkbare gevoelens/structuur zijn welkom, maar wel ECHT iets nieuws):
+${savedList}
+
+Genereer nu ÉÉN nieuwe naam. Alleen JSON output.`;
+
+  return { systemPrompt, userPrompt };
+}
+
+async function generateName() {
+  const { systemPrompt, userPrompt } = buildPrompt();
+
+  const body = {
+    model: state.model,
+    max_tokens: 1024,
+    system: [
+      // Cache the stable system prompt — saves tokens on repeated calls
+      { type: 'text', text: systemPrompt, cache_control: { type: 'ephemeral' } }
+    ],
+    messages: [
+      { role: 'user', content: userPrompt }
+    ],
+  };
+
+  const resp = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-api-key': state.apiKey,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true',
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!resp.ok) {
+    const errText = await resp.text();
+    throw new Error(`API ${resp.status}: ${errText.slice(0, 200)}`);
+  }
+
+  const data = await resp.json();
+  const textBlock = (data.content || []).find(b => b.type === 'text');
+  if (!textBlock) throw new Error('Geen text in response');
+
+  let raw = textBlock.text.trim();
+  // Strip markdown code fences if present
+  raw = raw.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (e) {
+    throw new Error(`Kon JSON niet parsen: ${raw.slice(0, 100)}`);
+  }
+
+  if (!parsed.name) throw new Error('Geen "name" in JSON output');
+
+  // Normalize: lowercase, strip dots / spaces, only letters/numbers/hyphens
+  const cleanName = String(parsed.name).toLowerCase().trim()
+    .replace(/\.[a-z]+$/, '')  // strip trailing .com etc if AI added it
+    .replace(/[^a-z0-9-]/g, '');
+
+  // Cache stats
+  if (data.usage) {
+    const cacheRead = data.usage.cache_read_input_tokens || 0;
+    const inputTok = data.usage.input_tokens || 0;
+    if (cacheRead > 0) log(`<span class="info">cache hit: ${cacheRead} tok</span>`, 'info');
+  }
+
+  return {
+    name: cleanName,
+    tlds: state.tlds.slice(),
+    reasoning: parsed.reasoning || '',
+    vibe: parsed.vibe || '',
+  };
+}
+
+//============================================================================
+// Main loop
+//============================================================================
+let loopAbort = false;
+
+async function runLoop() {
+  loopAbort = false;
+  state.running = true;
+  $('#btn-start').disabled = true;
+  $('#btn-stop').disabled = false;
+  $('#btn-next').disabled = true;
+
+  setStatus('Aan het zoeken...', true);
+
+  while (!loopAbort) {
+    try {
+      await generateAndCheckOne();
+      if (loopAbort) break;
+      // wait for user action — pause loop until candidate is resolved
+      await waitForUserAction();
+      if (loopAbort) break;
+      // tiny delay between iterations
+      if (state.loopDelay > 0) await sleep(state.loopDelay);
+    } catch (e) {
+      log(`<span class="err">error: ${e.message}</span>`);
+      showError(e.message);
+      if (loopAbort) break;
+      // wait a bit before retrying
+      await sleep(2000);
+    }
+  }
+
+  state.running = false;
+  $('#btn-start').disabled = false;
+  $('#btn-stop').disabled = true;
+  $('#btn-next').disabled = false;
+  setStatus('Gepauzeerd', false);
+}
+
+async function generateAndCheckOne() {
+  renderCandidate(null, 'loading');
+  log('AI genereert nieuwe naam...');
+  setStatus('AI denkt na...', true);
+
+  const cand = await generateName();
+  state.stats.generated++;
+  log(`<span class="info">→ "${cand.name}"</span> — "${cand.reasoning}"`);
+
+  // Check if already rejected (defensive — AI should not repeat)
+  if (state.rejected.some(r => r.name.toLowerCase() === cand.name.toLowerCase())) {
+    log(`<span class="err">AI herhaalde "${cand.name}" — skipping en doorgaan</span>`);
+    saveState();
+    return;
+  }
+
+  cand.availability = {};
+  state.tlds.forEach(t => cand.availability[t] = 'checking');
+  state.currentCandidate = cand;
+  renderCandidate(cand);
+
+  setStatus('TLDs checken...', true);
+  log(`Domeinen checken: ${state.tlds.map(t => `.${t}`).join(', ')}`);
+
+  cand.availability = await checkAllTlds(cand.name);
+  renderCandidate(cand);
+
+  const availableTlds = Object.entries(cand.availability)
+    .filter(([_, v]) => v === 'available')
+    .map(([t]) => t);
+
+  if (availableTlds.length > 0) {
+    state.stats.available++;
+    log(`<span class="ok">✓ ${cand.name} beschikbaar als: ${availableTlds.map(t => `.${t}`).join(', ')}</span>`);
+    setStatus(`Wacht op je oordeel: ${cand.name}`, false);
+  } else {
+    log(`<span class="err">✗ ${cand.name} — geen enkele TLD beschikbaar, auto-skip</span>`);
+    // auto-reject without reason since it's not actually usable
+    state.rejected.push({ name: cand.name, reason: 'alle TLDs bezet', ts: Date.now() });
+    saveState();
+    renderLists();
+    state.currentCandidate = null;
+    // Don't wait for user — continue loop
+    return;
+  }
+
+  updateStats();
+  saveState();
+}
+
+let waitResolver = null;
+function waitForUserAction() {
+  return new Promise(resolve => {
+    waitResolver = resolve;
+  });
+}
+
+function resolveWait() {
+  if (waitResolver) {
+    const r = waitResolver;
+    waitResolver = null;
+    r();
+  }
+}
+
+function stopLoop() {
+  loopAbort = true;
+  resolveWait();
+}
+
+function sleep(ms) {
+  return new Promise(r => setTimeout(r, ms));
+}
+
+//============================================================================
+// Actions
+//============================================================================
+function onSave() {
+  if (!state.currentCandidate) return;
+  const c = state.currentCandidate;
+  const availTlds = Object.entries(c.availability).filter(([_,v]) => v === 'available').map(([t]) => t);
+  state.saved.push({
+    name: c.name,
+    tlds: availTlds,
+    reasoning: c.reasoning,
+    ts: Date.now(),
+  });
+  log(`<span class="ok">★ saved: ${c.name}</span>`);
+  renderLists();
+  saveState();
+  resolveWait();
+}
+
+function onApprove() {
+  if (!state.currentCandidate) return;
+  const c = state.currentCandidate;
+  const availTlds = Object.entries(c.availability).filter(([_,v]) => v === 'available').map(([t]) => t);
+  if (!state.saved.some(s => s.name === c.name)) {
+    state.saved.push({ name: c.name, tlds: availTlds, reasoning: c.reasoning, ts: Date.now() });
+  }
+  log(`<span class="ok">✓✓ APPROVED: ${c.name} — ${availTlds.map(t => `.${t}`).join(', ')}</span>`);
+  setStatus(`Gevonden: ${c.name}!`, false);
+  alert(`Perfect! Je hebt "${c.name}" gekozen.\n\nBeschikbaar als: ${availTlds.map(t => `.${t}`).join(', ')}\n\nGa naar je registrar (Namecheap / GoDaddy / Cloudflare) om te registreren.`);
+  stopLoop();
+}
+
+function onReject() {
+  $('#reject-form').classList.add('active');
+  $('#actions').style.display = 'none';
+  $('#reject-reason').focus();
+}
+
+function onConfirmReject() {
+  if (!state.currentCandidate) return;
+  const reason = $('#reject-reason').value.trim();
+  state.rejected.push({
+    name: state.currentCandidate.name,
+    reason,
+    ts: Date.now(),
+  });
+  state.stats.rejected++;
+  log(`<span class="err">✗ rejected: ${state.currentCandidate.name}</span>${reason ? ` — ${reason}` : ''}`);
+  $('#reject-reason').value = '';
+  $('#reject-form').classList.remove('active');
+  state.currentCandidate = null;
+  renderLists();
+  saveState();
+  resolveWait();
+}
+
+function onCancelReject() {
+  $('#reject-form').classList.remove('active');
+  $('#actions').style.display = 'flex';
+}
+
+function onSkip() {
+  if (!state.currentCandidate) return;
+  // skip without recording feedback — but DO record name to avoid repeats
+  state.rejected.push({
+    name: state.currentCandidate.name,
+    reason: '(skipped zonder reden)',
+    ts: Date.now(),
+  });
+  state.stats.rejected++;
+  log(`<span class="info">↷ skipped: ${state.currentCandidate.name}</span>`);
+  state.currentCandidate = null;
+  renderLists();
+  saveState();
+  resolveWait();
+}
+
+function onAddFeedback() {
+  const text = $('#feedback-input').value.trim();
+  if (!text) return;
+  state.feedback.push({ text, ts: Date.now() });
+  $('#feedback-input').value = '';
+  log(`<span class="info">+ feedback: "${text}"</span>`);
+  renderLists();
+  saveState();
+}
+
+//============================================================================
+// Validation
+//============================================================================
+function readSettings() {
+  state.apiKey = $('#api-key').value.trim();
+  state.model = $('#model').value;
+  state.description = $('#description').value;
+  state.criteria = $('#criteria').value;
+  state.tlds = $('#tlds').value.split(',').map(s => s.trim().replace(/^\./, '').toLowerCase()).filter(Boolean);
+  state.loopDelay = Math.max(0, parseInt($('#loop-delay').value, 10) || 0);
+  saveState();
+}
+
+function validateSettings() {
+  readSettings();
+  if (!state.apiKey || !state.apiKey.startsWith('sk-')) {
+    showError('Vul een geldige Anthropic API-key in (Settings) — begint met "sk-".');
+    $('#settings').open = true;
+    return false;
+  }
+  if (!state.description.trim()) {
+    showError('Vul een platform-omschrijving in.');
+    $('#settings').open = true;
+    return false;
+  }
+  if (state.tlds.length === 0) {
+    showError('Vul minstens één TLD in.');
+    return false;
+  }
+  return true;
+}
+
+//============================================================================
+// Init
+//============================================================================
+function init() {
+  loadState();
+
+  // populate UI from state
+  $('#api-key').value = state.apiKey;
+  $('#model').value = state.model;
+  if (state.description) $('#description').value = state.description;
+  else state.description = $('#description').value;
+  if (state.criteria) $('#criteria').value = state.criteria;
+  else state.criteria = $('#criteria').value;
+  $('#tlds').value = state.tlds.join(',');
+  $('#loop-delay').value = state.loopDelay;
+
+  renderLists();
+  renderCandidate(null);
+
+  // hook up events
+  $('#btn-start').onclick = () => {
+    if (!validateSettings()) return;
+    runLoop().catch(e => {
+      log(`<span class="err">loop crashed: ${e.message}</span>`);
+      showError(e.message);
+    });
+  };
+  $('#btn-stop').onclick = () => {
+    log('<span class="info">Pauze ingedrukt</span>');
+    stopLoop();
+  };
+  $('#btn-next').onclick = async () => {
+    if (!validateSettings()) return;
+    if (state.running) return;
+    try {
+      $('#btn-next').disabled = true;
+      await generateAndCheckOne();
+    } catch (e) {
+      log(`<span class="err">error: ${e.message}</span>`);
+      showError(e.message);
+    } finally {
+      $('#btn-next').disabled = false;
+    }
+  };
+
+  $('#btn-save').onclick = onSave;
+  $('#btn-approve').onclick = onApprove;
+  $('#btn-reject').onclick = onReject;
+  $('#btn-skip').onclick = onSkip;
+  $('#btn-cancel-reject').onclick = onCancelReject;
+  $('#btn-confirm-reject').onclick = onConfirmReject;
+
+  $('#btn-add-feedback').onclick = onAddFeedback;
+  $('#feedback-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') onAddFeedback();
+  });
+
+  $('#btn-clear-rejected').onclick = () => {
+    if (confirm('Alle afgewezen namen wissen? AI gaat dan oude namen mogelijk weer voorstellen.')) {
+      state.rejected = [];
+      state.stats.rejected = 0;
+      saveState(); renderLists();
+    }
+  };
+  $('#btn-clear-all').onclick = () => {
+    if (confirm('Echt alles wissen (favorieten, feedback, rejected)? Settings blijven staan.')) {
+      state.rejected = []; state.saved = []; state.feedback = [];
+      state.stats = { generated: 0, available: 0, rejected: 0 };
+      saveState(); renderLists();
+    }
+  };
+
+  // auto-save settings on change
+  ['api-key', 'model', 'description', 'criteria', 'tlds', 'loop-delay'].forEach(id => {
+    $('#' + id).addEventListener('change', readSettings);
+    $('#' + id).addEventListener('blur', readSettings);
+  });
+
+  // open settings if no API key yet
+  if (!state.apiKey) $('#settings').open = true;
+
+  log('<span class="info">Domain Hunter geladen. Vul je API-key in en druk op Start.</span>');
+}
+
+init();
+</script>
+</body>
+</html>

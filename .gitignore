@@ -1,0 +1,26 @@
+# Generated data files (too large / machine-specific)
+master_candidates.txt
+master_results.jsonl
+master_shortlist.json
+master_alerts.txt
+URGENT_REVIEW.txt
+cycle_log.jsonl
+cron.log
+cron.log.old
+research_log.jsonl
+optimizer_log.jsonl
+prompt_versions.jsonl
+research_insights.md
+research_context.txt
+_batch_candidates.txt
+_batch_results.jsonl
+extra_batch.txt
+extra_results.jsonl
+
+# Python
+__pycache__/
+*.pyc
+.env
+
+# OS
+.DS_Store
